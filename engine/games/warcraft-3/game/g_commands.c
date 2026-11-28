@@ -1131,6 +1131,7 @@ CLIENTCOMMAND(OrderQueueRelease) {
 CLIENTCOMMAND(Smart) {
     gameClient_t *client = clent->client;
     bool issued = false;
+    bool targeted = false;
     bool rallied = false;
     bool queued;
     bool have_click_point = false;
@@ -1148,30 +1149,37 @@ CLIENTCOMMAND(Smart) {
         Get_Commands_f(clent);
         return;
     }
-    if (argc < 2 || !G_ParseEntityNumber(argv[1], &number)) {
+    if (argc < 2) {
         return;
     }
-    target = &globals.edicts[number];
-    bool const tree = G_IsDestructable(target) && target->targtype == TARG_TREE;
-    bool const ground_target = tree || G_DestructableIsWalkable(target);
+    target = G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
     queued = G_CommandQueueRequested(argc, argv, 2);
     if (argc >= 4 && strcmp(argv[2], "queue") && strcmp(argv[3], "queue")) {
         click_point = (vec2_t){ atoi(argv[2]), atoi(argv[3]) };
         have_click_point = true;
     }
-    FOR_CONTROLLABLE_SELECTED_UNITS(client, ent) {
-        /* Resolve a tree click or walkable surface before queuing a target
-         * that cannot be harvested or attacked when the order executes. */
-        if (queued && have_click_point && ground_target &&
-            !(tree && S_HarvestCanLumber(ent)) && !G_DestructableAcceptsSmartAttack(ent, target)) continue;
-        if (G_IssueUnitTargetOrder(ent, "smart", target, queued, client->ps.number)) {
-            if (G_UnitHasRally(ent)) rallied = true;
-            issued = true;
+    bool const destructable = target && target->inuse && G_IsDestructable(target);
+    bool const tree = destructable && target->targtype == TARG_TREE;
+    bool const ground_target = tree || (destructable && G_DestructableIsWalkable(target));
+    bool const available = target && target->inuse && (destructable ? !(target->s.renderfx & RF_HIDDEN) :
+        G_IsItem(target) ? G_FowPlayerCanHoverEntity(client->ps.number, target) : G_UnitCanBeSelected(client, target));
+    if (available) {
+        FOR_CONTROLLABLE_SELECTED_UNITS(client, ent) {
+            /* A queued scenery click must still identify an interaction the
+             * unit supports when it reaches the front of the queue. */
+            if (queued && have_click_point && ground_target &&
+                !(tree && S_HarvestCanLumber(ent)) &&
+                !G_DestructableAcceptsSmartAttack(ent, target)) continue;
+            if (G_IssueUnitTargetOrder(ent, "smart", target, queued, client->ps.number)) {
+                if (G_UnitHasRally(ent)) rallied = true;
+                targeted = true;
+            }
         }
     }
-    /* Tree canopies can cover walkable ground. If the selection could not
-     * interact with the tree or surface, route to the actual ground hit. */
-    if (!issued && have_click_point && ground_target) {
+    issued = targeted;
+    /* Scenery or an obsolete entity hit (including a unit now in fog) must
+     * not consume a click that reached the ground. */
+    if (!targeted && have_click_point && (!available || ground_target)) {
         bool const old_queued = client->menu.order_queued;
         client->menu.order_queued = queued;
         issued = move_selectlocation(clent, &click_point);
@@ -1181,7 +1189,7 @@ CLIENTCOMMAND(Smart) {
         /* Retail briefly flashes the clicked unit's selection ring after a
          * successful Smart target order. The relationship colour is local to
          * the issuing player and the existing indicator event owns timing. */
-        if (target->svflags & SVF_MONSTER)
+        if (targeted && (target->svflags & SVF_MONSTER))
             G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
         G_QueueOrderSound(G_GetMainControllableUnit(client));
         if (rallied) G_PlayUISoundForPlayer(clent, "RallyPointPlace");

@@ -166,6 +166,17 @@ Ordinary destination fields remain incremental and frame-budgeted. The mover-com
 
 The current router is now deliberately hybrid. Direct collision-sized lines handle open ground, bounded per-mover A* handles nearby static detours, destination-cached integration fields amortize long routes shared by groups, and local avoidance handles live units. This is closer to retail's split between mover-owned route state and a global pathing system without claiming its unrecovered accelerator implementation.
 
+### Repeated movement and clicks into fog
+
+An ordinary Move already in progress keeps its animation when a new point is
+issued. Reissuing the same waypoint retains route progress. A unit waiting
+for its route field holds the stand pose until a step can be taken.
+
+The terrain hit of a Smart click is independent of fog visibility. When the
+entity hit is scenery or a unit that can no longer be picked by the player,
+the server uses the clicked ground point. Trees and bridges retain their
+existing interaction and ground fallback rules.
+
 ### Route-wait diagnostics
 
 Route-wait begin/end records are compiled only with `WC3_DEBUG_ROUTING=1`. In

@@ -131,6 +131,11 @@ A queued entity `smart` re-runs the existing Smart decision when the command beg
 
 This revalidation is important because a delayed Smart target can change state before its turn arrives.
 
+An immediate Attack or enemy Smart order that reconfirms the current target
+keeps its chase, damage timer, and recovery. It still clears the Shift queue
+and any retained Follow, Patrol, or Attack-Move destination. The target's
+spawn time distinguishes a new victim that reuses the same edict.
+
 ## Completion and polling
 
 `unit_stand()` is the common completion edge for many existing unit behaviors. It now clears the transient finished-behavior presentation fields and calls `G_UnitStartNextQueuedOrder()` before installing the ordinary stand/hold default behavior.

@@ -2094,6 +2094,35 @@ TEST(wc3_movement, smart_without_accepted_unit_target_sends_no_indicator) {
     gi.unicast = old_unicast;
 }
 
+TEST(wc3_movement, smart_click_over_shrouded_unit_uses_clicked_ground) {
+    struct game_import const old = gi;
+    edict_t *mover = make_moving_unit(0.0f, 0.0f);
+    edict_t *target = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 384.0f, 64.0f);
+    edict_t *clent = &g_edicts[0];
+    vec2_t const clicked = { 256.0f, 64.0f };
+    char number[16];
+    cstring_t command[] = { "smart", number, "256", "64" };
+
+    gi.Write = movement_noop_write;
+    gi.unicast = movement_noop_unicast;
+    mover->svflags |= SVF_MONSTER;
+    target->svflags |= SVF_MONSTER;
+    target->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
+    G_FowInit();
+    T_ASSERT(!G_FowPointIsVisible(0, &clicked));
+    T_ASSERT(!G_FowPlayerCanHoverEntity(0, target));
+    G_SelectEntity(clent->client, mover);
+    snprintf(number, sizeof(number), "%u", (unsigned)target->s.number);
+
+    G_ClientCommand(clent, 4, command);
+
+    T_ASSERT(move_is_active_order_walk(mover));
+    if (mover->goalentity) T_FEQ(mover->goalentity->s.origin2.x, clicked.x, 0.01f);
+    T_ASSERT(mover->goalentity && mover->goalentity != target);
+    G_FowShutdown();
+    gi = old;
+}
+
 /* Entity picking wins over the terrain trace on a bridge. Preserve that
  * traced point so rejected bridge Smart attack semantics can still become the
  * same formation-aware ground move as an ordinary SmartPoint click. */
@@ -2296,6 +2325,7 @@ TEST(wc3_movement, group_smart_attack_keeps_unreachable_member_on_its_side_of_wa
     target = alloc_test_unit(MAKEFOURCC('h','f','o','o'), target_origin.x, target_origin.y);
     blocked->s.player = reachable->s.player = 0;
     target->s.player = 6;
+    target->svflags |= SVF_MONSTER;
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[6].playerType = kPlayerTypeHuman;
     target->targtype = TARG_GROUND;
@@ -4233,6 +4263,52 @@ TEST(wc3_movement, immobile_unit_rejects_ground_move_order) {
     T_ASSERT(!unit_issueorder(unit, "move", &dest));
     T_NULL(unit->goalentity);
     T_STREQ(unit->currentmove->animation, "stand");
+}
+
+TEST(wc3_movement, moving_unit_keeps_its_walk_animation_when_retargeted) {
+    static animation_t const walk = { .name = "Walk", .interval = {1000, 1900} };
+    edict_t *unit = make_moving_unit(0.0f, 0.0f);
+    vec2_t const first = { 400.0f, 0.0f };
+    vec2_t const second = { 400.0f, 48.0f };
+    T_ASSERT(unit_issueorder(unit, "move", &first));
+    unit->animation = &walk;
+    unit->animation_request = "walk";
+    unit->s.frame = 1350;
+    unit->animation_speed = 1.0f;
+    T_ASSERT(unit_issueorder(unit, "smart", &second));
+    T_FEQ(unit->goalentity->s.origin2.y, second.y, 0.01f);
+    T_ASSERT(unit->animation == &walk);
+    M_MoveFrame(unit);
+    T_EQ(unit->s.frame, 1350 + FRAMETIME);
+    unit_stand(unit);
+    T_ASSERT(unit->animation != &walk);
+}
+
+TEST(wc3_movement, repeat_point_order_retains_route_progress) {
+    edict_t *unit = make_moving_unit(0.0f, 0.0f);
+    vec2_t const destination = { 384.0f, 32.0f };
+    unit->unitinfo.MoveSpeed = 270.0f;
+    T_ASSERT(unit_issueorder(unit, "move", &destination));
+    unit->currentmove->think(unit);
+    float const closest = unit->movement->last_distance;
+    edict_t const *waypoint = unit->goalentity;
+    T_ASSERT(closest >= 0.0f);
+    T_ASSERT(unit_issueorder(unit, "smart", &destination));
+    T_ASSERT(unit->goalentity == waypoint);
+    T_FEQ(unit->movement->last_distance, closest, 0.001f);
+}
+
+TEST(wc3_movement, waiting_for_route_stops_the_walk_pose) {
+    static animation_t const walk = { .name = "Walk", .interval = {1000, 1900} };
+    edict_t *unit = make_moving_unit(0.0f, 0.0f);
+    vec2_t const destination = { 640.0f, 64.0f };
+    T_ASSERT(unit_issueorder(unit, "move", &destination));
+    unit->animation = &walk;
+    unit->animation_request = "walk";
+    unit_moveindirection(unit);
+    T_STREQ(unit->animation_request, "stand");
+    T_FEQ(unit->s.origin2.x, 0.0f, 0.001f);
+    T_ASSERT(move_is_active_order_walk(unit));
 }
 
 TEST(wc3_movement, unit_does_not_overshoot_goal) {

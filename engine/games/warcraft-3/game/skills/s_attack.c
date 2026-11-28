@@ -1458,7 +1458,13 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     self->orders->patrol_a = self->orders->patrol_b = self->orders->patrol_target = NULL;
     self->orders->follow_target = NULL;
     self->orders->holding_position = false;
-    order_attack(self, target);
+    /* Reconfirming a live victim replaces the queued/resume order while its
+     * current chase, damage point and backswing keep advancing. A recycled
+     * edict represents a different victim, even at the same address. */
+    if (!self->currentmove || self->currentmove->proc != CAbilityAttack ||
+        self->goalentity != target || self->unit_state->attack_target_spawn_time != target->spawn_time) {
+        order_attack(self, target);
+    }
     self->orders->explicit_allied_attack = G_PlayerTreatsPlayerAsAlly(self->s.player, target->s.player);
     return true;
 }

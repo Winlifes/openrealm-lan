@@ -684,6 +684,8 @@ static void unit_moveindirection_policy(edict_t *self,
      * Patrol, Attack, Build, Repair, and resource-return walkers. */
     if (!wisp_egress && !self->movement->flow_direct && !self->movement->path.valid && self->movement->flow_generation == 0 &&
         !self->movement->route_resume_active) {
+        if (G_AnimationHasPrimary(self->animation, "walk") && !G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE))
+            unit_setanimation(self, "stand");
         move_route_wait_diag(self, true, MOVE_DIAG_ROUTE_WAIT);
         return;
     }
@@ -2125,8 +2127,8 @@ static void ai_move_walk(edict_t *ent) {
         }
         if (!ent->movement->flow_direct && !ent->movement->path.valid && !ent->movement->flow_generation &&
             !ent->movement->route_resume_active) {
-            move_route_wait_diag(ent, true, MOVE_DIAG_ROUTE_WAIT);
-            return; /* resumable route field is still being built */
+            unit_moveindirection(ent);
+            return;
         }
         move_route_wait_diag(ent, false, MOVE_DIAG_NONE);
         if (ent->movement->flow_goal_reached) {
@@ -2194,13 +2196,20 @@ void order_move(edict_t *self, edict_t *target) {
     if ((self->aiflags & AI_IMMOBILE) || S_UnitIsCycloned(self) || unit_hasstatusstate(self, WC3_STATUS_STATE_ROOTED)
         || S_PurgeIsImmobilized(self))
         return;
+    bool const was_displaced = move_displacement_active(self);
     S_SpellCancelChannel(self);
     move_cancel_displacement(self);
     {
         abilityCall_t call = MAKE(abilityCall_t, .entity = target);
         S_UnitAbilityEventWithCall(self, A_MOVE_START, &call);
     }
-    self->goalentity = target;
+    bool const continuing = self->currentmove == &move_move_walk && !G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE);
+    edict_t const *previous_goal = self->goalentity;
+    bool const same_waypoint = continuing && !was_displaced && self->movement && previous_goal &&
+        (previous_goal->svflags & SVF_NOCLIENT) && previous_goal->route &&
+        (target->svflags & SVF_NOCLIENT) && target->route &&
+        Vector2_distance(&previous_goal->s.origin2, &target->s.origin2) <= 0.001f;
+    if (!same_waypoint) self->goalentity = target;
     self->unit_state->attack_target_spawn_time = 0;
     self->orders->attackmove_waypoint = NULL;
     self->orders->patrol_a = NULL;
@@ -2214,11 +2223,16 @@ void order_move(edict_t *self, edict_t *target) {
                 (long)(self - g_edicts), self->s.origin2.x, self->s.origin2.y,
                 target->s.origin2.x, target->s.origin2.y, (long)(target - g_edicts));
 #endif
-    move_reset_progress(self);
-    unit_setmove(self, &move_move_walk);
-    /* No route heading exists at submission time. Hold the stand pose instead
-     * of showing a walking unit facing its previous, often opposite, heading. */
-    unit_setanimation(self, "stand");
+    if (same_waypoint) {
+        self->movement->group_speed = 0.0f;
+    } else {
+        move_reset_progress(self);
+    }
+    if (!continuing) {
+        unit_setmove(self, &move_move_walk);
+        /* The first step chooses the walking pose after the route and turn. */
+        unit_setanimation(self, "stand");
+    }
 }
 
 /* Handle a right-click move command from the client.

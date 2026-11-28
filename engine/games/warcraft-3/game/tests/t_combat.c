@@ -2431,6 +2431,39 @@ TEST(wc3_combat, hero_strip_levels_reconciles_spent_skill_ranks) {
     free_slk_rows(rows);
 }
 
+TEST(wc3_combat, repeated_smart_and_attack_reach_the_same_damage_point) {
+    reset_entities();
+    setup_test_world();
+    edict_t *attacker = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 0.0f, 0.0f);
+    edict_t *target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 32.0f, 0.0f);
+    level.time = 100;
+    target->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
+    target->targtype = TARG_GROUND;
+    attacker->unit_state->attack1 = (unitAttack_t){
+        .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 100.0f, .damagePoint = 0.4f, .cooldown = 1.5f,
+        .targetsAllowed = WC3_TARGET_FLAG_GROUND, .damageBase = 25,
+    };
+    T_ASSERT(G_IssueUnitTargetOrder(attacker, "smart", target, false, 0));
+    attacker->currentmove->think(attacker);
+    float const initial_wait = attacker->wait;
+    T_STREQ(attacker->currentmove->animation, "attack");
+    T_ASSERT(initial_wait > 0.0f);
+    for (uint32_t i = 0; i < 6; i++) {
+        cstring_t const command = i % 2 ? "smart" : "attack";
+        level.time += FRAMETIME;
+        T_ASSERT(G_IssueUnitTargetOrder(attacker, command, target, false, 0));
+        if (!i) T_FEQ(attacker->wait, initial_wait, 0.001f);
+        attacker->currentmove->think(attacker);
+    }
+    T_ASSERT(target->health.value < target->health.max_value);
+
+    edict_t *other = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 50.0f, 0.0f);
+    other->s.player = 1;
+    other->targtype = TARG_GROUND;
+    T_ASSERT(G_IssueUnitTargetOrder(attacker, "attack", other, false, 0));
+    T_ASSERT(attacker->goalentity == other);
+}
+
 /* Attack timing: after damage point, the next swing must wait for both the
  * remaining weapon cooldown and the authored backswing. */
 TEST(wc3_combat, attack_recovery_respects_cooldown_and_backswing) {

@@ -222,6 +222,23 @@ room entry and opening gameplay in its room preload manifest.
 | Uther Party 2 v0.4d | Four players entered the match. The Classic mode selection units did not appear during the test. |
 | YouTD Classic 1.2c and Reforged 1.2 R1 | The Classic candidate exited during region setup. The Reforged candidate required `BlzChangeMinimapTerrainTex` to initialize. |
 
+### Darwin's Island TFT 4.35 order and audio checks on R56
+
+The same-target attack and point-move regressions run on RoC and TFT. In two
+Darwin clients, repeated Smart orders on one target continued the attack
+sequence. Repeated ground orders advanced the Satyr's Walk sequence between
+turns. The same attack check passed with a Footman in Twisted Meadows.
+
+Clicking the shrouded ground from a real browser produced a Smart packet
+carrying a scenery hit and ground coordinates. The selected creature moved
+toward the ground point. The shared preload now includes the 136 additional
+impact clips present in the supplied SD mirror.
+
+Both clients discarded the previous units across two evolution replacements.
+The neutral `nC12` guard moved and injured a nearby unit. Test copies of
+`nC12` and `nmfs` accepted attacks and entered their authored Death sequences.
+The reported standing model residue needs a reproducible unit or location.
+
 ## Campaign difficulty source inventory (Patch 5)
 
 Before interpreting runtime tests, enumerate difficulty-related branches and AI
