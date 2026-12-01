@@ -1,5 +1,11 @@
 [
   {
+    "release": "r94-game-station-real-57-death-smoke",
+    "changes": [
+      "修复建筑倒塌后烟雾变成黑色方块的问题。烟雾靠近战争迷雾边缘时会平滑淡出。"
+    ]
+  },
+  {
     "release": "r94-game-station-real-56-orders-audio",
     "changes": [
       "重复攻击同一个目标时，当前攻击和冷却会继续。连续改变移动方向时，正在播放的行走动画会接着播放。",

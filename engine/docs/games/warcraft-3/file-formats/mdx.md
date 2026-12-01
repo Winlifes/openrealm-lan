@@ -153,6 +153,8 @@ The shared particle renderer predates the MDX path and its `BLEND_MODE_ADD`/`BLE
 
 This matters directly for building-damage effects: their fire model can contain both emissive/additive flame particles and ordinary blended smoke. Treating every PRE2 emitter as additive causes grey smoke textures to brighten the framebuffer and appear pale or white.
 
+The Modulate and Modulate2x blend factors use source RGB. The shared particle shader uses texture and emitter alpha, multiplied by fog visibility, to interpolate from neutral RGB to the authored color. The neutral value is `1.0` for Modulate and `0.5` for Modulate2x. An invisible particle then leaves the destination color unchanged, including at the fog edge.
+
 ## Ribbon Emitters (`RIBB`)
 
 `RIBB` is not a geoset and not PRE2 tails. GhostWolf: *emitters that emit lines, which are all connected together to form a ribbon of quads* ([Hive MDX spec](https://www.hiveworkshop.com/threads/mdx-specifications.240487/)). Magos: the strip has length 0 until the node moves.

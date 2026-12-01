@@ -44,6 +44,7 @@ typedef struct particleState_s {
     int fogOfWar;
     bool alphaKey;
     float alphaCutoff;
+    float modulateNeutral;
 } particleState_t;
 
 
@@ -156,6 +157,7 @@ static const shader_desc_t sd_particle = {
         UNIFORM(fogOfWar,       UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(alphaKey,       UT_BOOL,       PRECISION_LOW),
         UNIFORM(alphaCutoff,    UT_FLOAT,      PRECISION_LOW),
+        UNIFORM(modulateNeutral, UT_FLOAT,     PRECISION_LOW),
     },
     .Attributes = {
         ATTRIB(position, attrib_position,     UT_FLOAT_VEC3),
@@ -205,9 +207,16 @@ static const shader_desc_t sd_particle = {
         "  else if (v_texcoord.z < 2.5) col = texture(u_texture[2], v_texcoord.xy);\n"
         "  else col = texture(u_texture[3], v_texcoord.xy);\n"
         "  col *= v_color;\n"
+        "  float fog = 1.0;\n"
         "#ifdef USE_FOGOFWAR\n"
-        "  col.rgb *= texture(u_fogOfWar, v_texcoord2).r;\n"
+        "  fog = texture(u_fogOfWar, v_texcoord2).r;\n"
         "#endif\n"
+        /* Modulate blends ignore source alpha. Fade their RGB toward the factor that leaves the scene unchanged. */
+        "  if (u_modulateNeutral > 0.0) {\n"
+        "    col.rgb = mix(vec3(u_modulateNeutral), col.rgb, col.a * fog);\n"
+        "  } else {\n"
+        "    col.rgb *= fog;\n"
+        "  }\n"
         "  if (u_alphaKey) {\n"
         "#ifndef BZ_USE_MSAA\n"
         "    if (col.a < u_alphaCutoff) discard;\n"
@@ -366,6 +375,7 @@ static void R_DrawParticleBatch(particleBatch_t const *batch, texture_t const **
     R_Call(glActiveTexture, GL_TEXTURE0);
     particles_resources.shader.state.alphaKey = blend_mode == BLEND_MODE_ALPHAKEY;
     particles_resources.shader.state.alphaCutoff = 0.5f;
+    particles_resources.shader.state.modulateNeutral = 0.0f;
     R_SetAlphaKeyState(blend_mode == BLEND_MODE_ALPHAKEY);
     if (blend_mode == BLEND_MODE_NONE) {
         R_Call(glDisable, GL_BLEND);
@@ -389,9 +399,11 @@ static void R_DrawParticleBatch(particleBatch_t const *batch, texture_t const **
             R_Call(glBlendFunc, GL_ONE, GL_ONE);
             break;
         case BLEND_MODE_MODULATE:
+            particles_resources.shader.state.modulateNeutral = 1.0f;
             R_Call(glBlendFunc, GL_ZERO, GL_SRC_COLOR);
             break;
         case BLEND_MODE_MODULATE_2X:
+            particles_resources.shader.state.modulateNeutral = 0.5f;
             R_Call(glBlendFunc, GL_DST_COLOR, GL_SRC_COLOR);
             break;
         default:

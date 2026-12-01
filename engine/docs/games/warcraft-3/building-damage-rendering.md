@@ -119,8 +119,13 @@ transform/frame changes and missing attachments without requiring Warcraft MPQs.
 
 - `Sprite Sixth` / `Sprite Large` behavior is not implemented because its retail health-stage semantics remain unresolved.
 - The implementation follows the documented 75/50/25 presentation stages but does not claim recovered Blizzard source-level rules for threshold rounding beyond the existing 8-bit health compression.
-- Fire effects are rendered through the ordinary MDX model/particle path. PRE2 `FilterMode` is preserved per emitter so blended smoke is not accidentally rendered as additive white smoke; remaining particle-instance limitations are renderer-wide and are not special-cased here.
 - Race-family selection is based on the structure's authored `UnitData.race`; Human, Orc, and unclassified structures use the standard family.
+
+## Smoke Textures And Blending
+
+Stock building decay and damage effects use MDX `PRE2` emitters. The Human Town Hall's decay smoke uses `Textures\Clouds8x8Mod.blp`. The staged building fire models use `Textures\Clouds8x8ModFire.blp`. The web release preloads their DDS equivalents in the Borderlands map pack and the shared gameplay pack, respectively. The decay atlas has transparent padding. The fire atlas uses its emitter's animated alpha to fade out.
+
+Both smoke atlases use Modulate. Applying the fog-of-war factor directly to the source color darkened the entire billboard, including the transparent padding. The shared particle shader fades Modulate toward white and Modulate2x toward half gray using the combined texture alpha, emitter alpha and fog visibility. This preserves the scene where the smoke is transparent or hidden. See [PRE2 filter modes](file-formats/mdx.md#particle-emitter-2-pre2-filter-modes).
 
 ## Verification
 
@@ -140,7 +145,7 @@ Runtime checks should cover:
 4. Repair back across 25%, 50%, and 75%; the overlay immediately steps down/removes without changing simulation health.
 5. Start Human construction; low construction HP does not produce combat-damage fire while the model is in Birth.
 6. Damage completed Undead and Night Elf buildings; their race-specific fire families are used.
-7. Destroy a building; zero-health damage overlays disappear and the existing death animation/effects own the visual state.
+7. Destroy a building near the edge of sight. Check that the death smoke fades cleanly as it drifts into fog and that the transparent parts of its billboard leave the terrain unchanged.
 8. Test models with missing individual Sprite slots; only authored slots render, with no fabricated offsets.
 
 ## See Also

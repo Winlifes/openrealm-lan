@@ -3347,15 +3347,19 @@ TEST(renderer_shader, world_particles_support_pre2_modulate_filter_modes) {
     FILE *file = fopen("renderer/r_particles.c", "rb");
     char line[256];
     bool modulate = false, modulate2x = false, alpha_key_state = false;
+    bool fade_to_neutral = false, reset_neutral = false;
 
     T_NOT_NULL(file);
     while (file && fgets(line, sizeof(line), file)) {
-        if (strstr(line, "case BLEND_MODE_MODULATE:")) modulate = true;
-        if (strstr(line, "case BLEND_MODE_MODULATE_2X:")) modulate2x = true;
+        if (strstr(line, "shader.state.modulateNeutral = 1.0f;")) modulate = true;
+        if (strstr(line, "shader.state.modulateNeutral = 0.5f;")) modulate2x = true;
+        if (strstr(line, "shader.state.modulateNeutral = 0.0f;")) reset_neutral = true;
         if (strstr(line, "blend_mode == BLEND_MODE_ALPHAKEY")) alpha_key_state = true;
+        if (strstr(line, "mix(vec3(u_modulateNeutral), col.rgb, col.a * fog)")) fade_to_neutral = true;
     }
     if (file) fclose(file);
     T_ASSERT(modulate); T_ASSERT(modulate2x); T_ASSERT(alpha_key_state);
+    T_ASSERT(reset_neutral); T_ASSERT(fade_to_neutral);
 }
 
 /* WC3 waterfalls are PRE2-only MDX models, so their shared particle shader must consume the world FOW mask. */
@@ -3369,7 +3373,7 @@ TEST(renderer_shader, world_particles_sample_fog_of_war) {
         if (strstr(line, "UNIFORM(textureMatrix,")) matrix = true;
         if (strstr(line, "UNIFORM(fogOfWar,")) sampler = true;
         if (strstr(line, "v_texcoord2 = (u_textureMatrix * vec4(pos, 1.0)).xy")) coord = true;
-        if (strstr(line, "col.rgb *= texture(u_fogOfWar, v_texcoord2).r")) shade = true;
+        if (strstr(line, "fog = texture(u_fogOfWar, v_texcoord2).r")) shade = true;
         if (strstr(line, "#define USE_FOGOFWAR 1\\n")) define = true;
     }
     if (file) fclose(file);
